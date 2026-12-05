@@ -1,26 +1,22 @@
-# Endeavour · Hazatérés VR
+# Endeavour: Hazatérés VR 2
 
-Körülbelül 96 másodperces, automatikus, kétkamerás, 3D WebXR-élmény. Ülő használatra készült. Nem igényel telepítést a headsetre, csomagkezelőt vagy CDN-t; a statikus projekt tartalmazza a futtatásához szükséges fájlokat.
+Önálló, statikus WebGL 2 / WebXR projekt, nagyjából 1 perc 56 másodperces, automatikus repüléssel. A csomag nem igényel telepítést a headsetre, npm-et vagy külső CDN-t.
 
-## Közzététel a GitHub Pagesen
+## GitHub Pages és Meta Quest 3
 
-1. Bontsd ki a ZIP-et. Új, üres GitHub-repóba töltsd fel a kibontott tartalmat: az `index.html` kerüljön a repó gyökerébe az `assets/` és `vendor/` mellé. Ne csak a ZIP-fájlt töltsd fel. GitHub Free esetén ehhez nyilvános repót használj.
-2. A repóban nyisd meg a **Settings → Pages** menüt. A **Source** legyen **Deploy from a branch**; válaszd a `main` ágat (vagy azt az ágat, ahová feltöltötted), a mappa legyen **`/(root)`**, majd **Save**.
-3. A Pages beállításoknál megjelenő HTTPS címet nyisd meg a **Meta Quest Browserben**. A sima `github.com` repóoldal nem a futtatható oldal. A címen válaszd a **Belépés VR-ba** gombot, majd hagyd jóvá a böngésző kérését.
-4. Fejmozgással nézhetsz körül. **Ravasz**: külső kamera/pilótafülke; **markolatgomb**: szünet/folytatás. Megállás után a **markolatgomb** újraindítja a repülést. A hang alapból ki van kapcsolva; a VR indítása előtt a nyitóképernyőn kapcsolható be.
+1. Bontsd ki a ZIP-et. Az `index.html`, a JavaScript- és CSS-fájlok, illetve az `assets/` mappa kerüljön a meglévő vagy egy új repó közzétett könyvtárába. Meglévő projektnél írd felül az azonos nevű fájlokat, a régi felesleges `world.js` és `vendor/` törölhető. A ZIP önmagában nem futtatható.
+2. A repó `Settings → Pages` lapján válaszd a `Deploy from a branch` lehetőséget, majd például `main` és `/(root)`. Ha a repó már működött Pagesen, nem kell újra beállítanod. Az ingyenes csomaggal nyilvános repóban használható. [GitHub Pages útmutató](https://docs.github.com/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
+3. Nyisd meg a Pages által kiírt **HTTPS** címet közvetlenül a **Meta Quest Browserben**. A VR mód csak biztonságos környezetben indul. [MDN WebXR](https://developer.mozilla.org/docs/Web/API/XRSystem/requestSession).
+4. Ülj le, nézz előre, majd válaszd a **Belépés VR-ba** gombot. **Ravasz**: külső kamera → pilótaülés → pilótafülke az ülések mögül. **Markolatgomb**: szünet/folytatás, megállás után újrajátszás. A hang a nyitóképernyőn kapcsolható be. Fizikai Quest 3-as próba nem történt.
 
-### Képernyős nézet
+Képernyőn: egérrel vagy érintéssel húzva körülnézés, `V` kamera, `Space` szünet, `R` újrakezdés. Az idővonal és a fejezetgombok szabadon használhatók. Helyben fejlesztéshez a könyvtár gyökeréből futtatható a `python -m http.server 8000`, majd megnyitható a `http://localhost:8000`.
 
-Egérrel vagy érintéssel húzva nézhetsz körbe. `V`: nézetváltás, `Space`: szünet, `R`: újra. Az idővonalon és a fejezetgombokkal közvetlenül a belépéshez vagy a leszálláshoz ugorhatsz. Helyben fejlesztéshez futtasd ebben a könyvtárban a `python -m http.server 8000` parancsot, majd nyisd meg a `http://localhost:8000` címet. A fájl közvetlen megnyitása nem helyettesíti a webkiszolgálót.
+## Mit modellez?
 
-### Ha a VR gomb nem aktív
+- A távoli Föld középpontja és sugara rögzített. A program szemenként számolja ki, hol metszi a látósugár a felszíni és felhőgömböt. A Föld látszólagos mérete tehát a repülőgép mozgásától változik, nincs skálázási animáció. Az alsó légkörben felhőkön keresztüli vizuális átmenet vezet a helyi, fiktív partvidéki futópályához.
+- A pilótafülke térbeli geometria: két ülés, hat első ablak, felső és oldalsó panel, középkonzol és kilenc, élő telemetriát megjelenítő kék kijelző. A kapcsolók illusztratívak, nem kezelhetők.
+- A pálya, a kezdőtávolság, a sebesség és a magasság stilizált. A start nem történelmileg pontos Space Shuttle-pálya. A projekt nem navigációs, fizikai vagy pilótaképző szimulátor.
 
-Ellenőrizd, hogy a közzétett **HTTPS** Pages címen vagy, közvetlenül a friss **Meta Quest Browserben**, nem egy alkalmazáson belüli előnézetben. A fizikai headsetes kompatibilitást helyben kell ellenőrizni. Érdemes ülve kezdeni, és kellemetlenség esetén szüneteltetni vagy kilépni.
+## Vizuális források
 
-## Források és korlátok
-
-- Visual in this file was generated with Microsoft Copilot. Az `assets/` négy eredeti generált anyagtextúrát tartalmaz; ezek nem eredeti NASA-fotók.
-- A 3D geometria, az anyagok és a műszerek az Endeavour (OV-105) ihlette közelítések. A repülés időben sűrített, a magasság és a sebesség illusztratív. A nappali jelenet, a pálya és a környezet nem történeti rekonstrukció. Nem pilótaképző vagy aerodinamikai szimulátor.
-- Referencia a hővédő csempékről: [NASA / National Archives, STS-134](https://nara.getarchive.net/media/s134e007943-sts-134-sts-134-idc-focused-inspection-of-tps-tiles-915361).
-- [GitHub Pages közzétételi beállítások](https://docs.github.com/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site). [WebXR API, MDN](https://developer.mozilla.org/docs/Web/API/XRSystem/requestSession).
-- A mellékelt Three.js r170 MIT-licence a `vendor/THREE-LICENSE.txt` fájlban olvasható.
+Visual in this file was generated with Microsoft Copilot. A csomag Föld- és felhőtérképe, kapcsolópaneljei és a többi WebP-anyagtextúra generált vizuális illusztráció; nem valódi NASA-műholdadat, nem földrajzi referenciatérkép. A pilótafülke elrendezésének vizuális referenciája a felhasználó által mellékelt kép; az eredeti fotó nincs beágyazva.

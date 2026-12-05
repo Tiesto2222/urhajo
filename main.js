@@ -1,58 +1,66 @@
-import * as T from './vendor/three.module.js';
-import {shuttle,flightDeck} from './models.js';
-import {world,plasma} from './world.js';
-const $=id=>document.getElementById(id), v=(x,y,z)=>new T.Vector3(x,y,z), sm=T.MathUtils.smoothstep;
-const D=96, nodes=[ // elapsed, scene height and forward position, illustrative altitude/speed, pitch, roll
- [0,2100,23000,142000,27500,.032,0], [10,2000,21200,126000,27000,.047,0], [17,1810,19500,113000,26300,.058,.02],
- [25,1560,17700,92500,24500,.083,.086],[33,1390,15800,76600,20500,.078,.115],[40,1240,13900,62100,15800,.045,.02],
- [48,1090,11800,44900,10400,.026,-.074],[54,995,9700,33200,7130,-.013,-.089],[62,830,7500,20500,4110,-.077,-.064],
- [69,570,5270,10400,2060,-.106,-.052],[75,300,3420,5300,940,-.102,-.019],[80,148,2120,1600,575,-.07,0],
- [84,67,1180,380,461,-.041,0],[87,20,400,47,384,-.009,0],[89,6.1,-40,4,347,.028,0],
- [90,3.54,-225,0,323,.079,0],[92,3.19,-567,0,225,.023,0],[94,3.00,-823,0,110,0,0],[96,3,-913,0,0,0,0]
-];
-function sample(t, col){let i=0;while(i<nodes.length-2&&nodes[i+1][0]<t)i++;const a=nodes[i],b=nodes[i+1],del=b[0]-a[0],x=(t-a[0])/del;if(col===3||col===4)return T.MathUtils.lerp(a[col],b[col],x);const prev=nodes[i-1]??a,next=nodes[i+2]??b,d=(b[col]-a[col])/del;function slope(s){return d===0||Math.sign(s)!==Math.sign(d)?0:Math.sign(d)*Math.min(Math.abs(s),2*Math.abs(d))}const x2=x*x,x3=x2*x;return (2*x3-3*x2+1)*a[col]+(x3-2*x2+x)*del*slope((b[col]-prev[col])/(b[0]-prev[0]))+(-2*x3+3*x2)*b[col]+(x3-x2)*del*slope((next[col]-a[col])/(next[0]-a[0]));}
-const stages=[[0,'LÉGKÖR PEREME','ENTRY'],[17,'LÉGKÖRI BELÉPÉS','INTERFACE'],[25,'PLAZMASZAKASZ','PLASMA'],[50,'SÜLLYEDÉS','DESCENT'],[64,'MEGKÖZELÍTÉS','APPROACH'],[82,'VÉGSŐ EGYENES','FINAL'],[90,'FÖLDET ÉRÉS','TOUCHDOWN'],[96,'MEGÁLLÁS','WHEEL STOP']];
-let renderer;try {renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});}catch(e){$('status').textContent='A böngésző nem tudja megnyitni a WebGL 2 jelenetet. Próbáld a friss Meta Quest Browserben vagy asztali Chrome-ban.';throw e;}
-renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.35));renderer.setSize(innerWidth,innerHeight);renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local');renderer.xr.setFramebufferScaleFactor(.87);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.16;$('scene').append(renderer.domElement);
-const scene=new T.Scene(), camera=new T.PerspectiveCamera(67,innerWidth/innerHeight,.055,145000);camera.rotation.order='YXZ';
-const rig=new T.Group();scene.add(rig);rig.add(camera);
-const pilot=new T.Group(),hull=new T.Group();pilot.rotation.order=hull.rotation.order='YXZ';scene.add(pilot,hull);
-const gear=shuttle(hull), drawDisplays=flightDeck(pilot), updateWorld=world(scene), updatePlasma=plasma(pilot,hull);
-const ambient=new T.HemisphereLight(0xdfeeff,0x596573,1.18), sun=new T.DirectionalLight(0xffeddb,2.4);sun.position.set(-5,7,-5);scene.add(ambient,sun);
-const dashlight=new T.PointLight(0x87bfeb,4.2,5,2), glow=new T.PointLight(0xff5124,0,17,2);dashlight.position.set(-.4,2.14,-.27);glow.position.set(0,1.8,-2.14);pilot.add(dashlight,glow);
-const pose=new T.Object3D(), eye=v(-.72,1.64,.35), ext=v(28,11,39), aim=v(0,.35,-6), tmp=v(0,0,0), up=v(0,1,0);
-let elapsed=0,playing=false,external=false,started=false,xa=0,ya=0,previous,displayKey='',xrSupported=false,xrPending=false,cameFromIntro=false;
-const number=new Intl.NumberFormat('hu-HU',{maximumFractionDigits:0}), decimal=new Intl.NumberFormat('hu-HU',{maximumFractionDigits:1});
-function setView(externalView){external=externalView;xa=ya=0;$('view').textContent=external?'Pilótafülke':'Külső nézet';$('view').setAttribute('aria-pressed',String(external));}
-function toggle(){if(!started)return;if(elapsed>=D)elapsed=0;playing=!playing;syncPlay()}
-function syncPlay(){$('play').textContent=playing?'Szünet':elapsed===D?'Újrajátszás':'Folytatás'}
-function begin(){started=true;playing=true;document.body.classList.remove('opening');$('intro').hidden=true;syncPlay()}
-function restart(){elapsed=0;playing=true;displayKey='';syncPlay()}
-function jump(t){elapsed=T.MathUtils.clamp(t,0,D);if(elapsed===D)playing=false;displayKey='';syncPlay()}
-function vrProbe(){if(!isSecureContext){$('status').textContent='A VR módhoz HTTPS szükséges. A képernyős nézet továbbra is használható.';return;}if(!navigator.xr){$('status').textContent='Ez a böngésző nem kínál WebXR-t. A képernyős nézet elérhető.';return;}
- navigator.xr.isSessionSupported('immersive-vr').then(ok=>{xrSupported=ok;$('xr').disabled=!ok;$('xrDock').hidden=!ok;$('status').textContent=ok?'A VR mód elérhető ezen az eszközön.':'Nem észlelhető kompatibilis VR headset. A képernyős nézet elérhető.';}).catch(()=>{$('status').textContent='A böngésző nem tudta ellenőrizni a VR-támogatást.';});}
-$('xr').onclick=$('xrDock').onclick=async()=>{if(!xrSupported||xrPending)return;xrPending=true;$('xr').disabled=true;try{cameFromIntro=!started;const session=await navigator.xr.requestSession('immersive-vr');try{await renderer.xr.setSession(session)}catch(e){await session.end();throw e}document.body.classList.add('xrActive');begin();}catch(e){$('status').textContent='Nem indult a VR: '+e.message;$('intro').hidden=false;}finally{xrPending=false;$('xr').disabled=!xrSupported;}};
-renderer.xr.addEventListener('sessionend',()=>{document.body.classList.remove('xrActive');playing=false;if(cameFromIntro){document.body.classList.add('opening');$('intro').hidden=false;}xa=ya=0;syncPlay();});
-for(let i=0;i<2;i++){const c=renderer.xr.getController(i);rig.add(c);c.addEventListener('select',()=>setView(!external));c.addEventListener('squeeze',()=>toggle());}
-$('start').onclick=begin;$('play').onclick=toggle;$('view').onclick=()=>setView(!external);$('reset').onclick=restart;$('seek').oninput=e=>jump(Number(e.target.value)*D/100);
-document.querySelectorAll('[data-jump]').forEach(x=>x.onclick=()=>jump(Number(x.dataset.jump)));
-window.addEventListener('keydown',e=>{if(!started||e.repeat||['BUTTON','INPUT'].includes(e.target?.tagName)&&e.code==='Space')return;if(e.code==='KeyV')setView(!external);if(e.code==='KeyR')restart();if(e.code==='Space'){e.preventDefault();toggle()}});
-let drag=null;const canvas=renderer.domElement;
-canvas.onpointerdown=e=>{if(renderer.xr.isPresenting)return;drag=[e.pointerId,e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)};
-canvas.onpointermove=e=>{if(!drag||drag[0]!==e.pointerId)return;ya-=(e.clientX-drag[1])*.0042;xa=T.MathUtils.clamp(xa-(e.clientY-drag[2])*.0042,-1.3,1.3);drag=[e.pointerId,e.clientX,e.clientY]};
-canvas.onlostpointercapture=canvas.onpointercancel=()=>{drag=null};
-window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
-let audio=null,amp,filter,enabled=false;
-$('sound').onclick=$('soundIntro').onclick=async()=>{try{if(!audio){audio=new AudioContext();const samples=audio.createBuffer(1,audio.sampleRate*3,audio.sampleRate),d=samples.getChannelData(0);let q=0;for(let i=0;i<d.length;i++){q=.96*q+Math.random()*.08-.04;d[i]=q*2.7;}const src=audio.createBufferSource();src.buffer=samples;src.loop=true;filter=audio.createBiquadFilter();filter.type='lowpass';amp=audio.createGain();amp.gain.value=0;src.connect(filter).connect(amp).connect(audio.destination);src.start();}await audio.resume();enabled=!enabled;for(const id of ['sound','soundIntro']){$(id).textContent='Hang: '+(enabled?'be':'ki');$(id).setAttribute('aria-pressed',String(enabled));}}catch(e){for(const id of ['sound','soundIntro'])$(id).textContent='Hang nem érhető el'}};
-function frame(now){const dt=Math.min(.07,(now-(previous??now))*.001);previous=now;if(playing){elapsed=Math.min(D,elapsed+dt);if(elapsed>=D){playing=false;syncPlay()}}const t=elapsed, altitude=sample(t,3),velocity=sample(t,4),x=t<84?Math.sin(t*.09)*130*(1-sm(t,67,84)):0;
- hull.position.set(x,sample(t,1),sample(t,2));hull.rotation.set(sample(t,5),0,sample(t,6),'YXZ');pilot.position.copy(hull.position);pilot.position.y+=1.38;pilot.position.z-=9.7;pilot.rotation.copy(hull.rotation);pilot.rotation.z*=.68;pilot.rotation.x*=.8;
- pilot.visible=!external;hull.visible=external;gear.forEach((g,i)=>{const amount=sm(t,81+i*.16,85+i*.16);g.visible=amount>.01;g.scale.set(1,Math.max(.001,amount),1);});
- const energy=sm(t,18,31)*(1-sm(t,39,52));updatePlasma(t,energy);updateWorld(t,hull.position);glow.intensity=23*energy;ambient.intensity=.89+.5*sm(t,41,73);sun.intensity=2.1-.68*sm(t,39,70);
- if(external){rig.position.copy(hull.position).add(ext);tmp.copy(hull.position).add(aim);pose.position.copy(rig.position);pose.up.copy(up);pose.lookAt(tmp);rig.quaternion.copy(pose.quaternion);rig.rotateY(Math.PI);}
- else{pilot.updateMatrixWorld(true);rig.position.copy(eye).applyMatrix4(pilot.matrixWorld);rig.quaternion.copy(pilot.quaternion);rig.rotateX(-.115);}
- if(!renderer.xr.isPresenting){camera.position.set(0,0,0);camera.rotation.set(xa,ya,0,'YXZ');}
- if(audio&&amp){amp.gain.setTargetAtTime(enabled&&playing?.035+.1*energy+.065*sm(t,52,84):0,audio.currentTime,.12);filter.frequency.setTargetAtTime(190+energy*650+sm(t,51,78)*280,audio.currentTime,.18);}
- const key=Math.floor(t*5)+'/'+playing;if(key!==displayKey){displayKey=key;const stage=stages.findLast(x=>t>=x[0]);const a=altitude>=1000?decimal.format(altitude/1000)+' km':number.format(altitude)+' m',s=number.format(velocity)+' km/h';if($('phase').textContent!==stage[1])$('phase').textContent=stage[1];$('alt').textContent=a;$('speed').textContent=s;$('seek').value=String(t/D*100);$('time').textContent=('0'+Math.floor(t/60)).slice(-2)+':'+('0'+Math.floor(t%60)).slice(-2);drawDisplays(t,a,s,stage[2]);}
- renderer.render(scene,camera);
+import {identity,mm,at,point,inverse,look,axisX,axisY,axisZ,perspective,program,makeTexture,add} from './engine.js';
+import {meshV,meshF,bgV,bgF} from './shaders.js';import {cabin,shuttle,airfield} from './models.js';
+const $=id=>document.getElementById(id),canvas=$('gl');
+async function main(){
+ const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,depth:true,xrCompatible:true,powerPreference:'high-performance'});if(!gl)throw Error('WebGL 2 nem érhető el.');const bg=program(gl,bgV,bgF),mx=program(gl,meshV,meshF),empty=gl.createVertexArray();
+ const textures={};const matModes={lamp:1,display:1,plasma:2,shadow:3};const load=async(name)=>{const i=new Image();i.src='./assets/'+name+'.webp';await i.decode();textures[name]=makeTexture(gl,i,name!=='panels');if(name==='earth'||name==='clouds'){gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)}};
+ await Promise.all(['earth','clouds','panels','tiles','blanket','metal','weather'].map(load));textures.plain=makeTexture(gl,null);
+ const makeCanvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+ const label=makeCanvas(640,216),l=label.getContext('2d');l.fillStyle='#171d20';l.fillRect(0,0,640,71);l.fillStyle='#e2d4a9';l.font='bold 43px monospace';l.fillText('OV-105',30,50);l.fillStyle='#9e9369';l.fillRect(0,143,640,73);l.fillStyle='#272720';l.font='bold 21px monospace';l.fillText('CAUTION  /  RESTRAINT',32,179);l.font='13px monospace';l.fillText('SECURE HARNESS BEFORE ENTRY',32,197);textures.label=makeTexture(gl,label,false);
+ const decal=makeCanvas(1024,256),dc=decal.getContext('2d');dc.fillStyle='#212631';dc.font='bold 100px Arial';dc.textAlign='center';dc.fillText('Endeavour',512,96);dc.fillText('UNITED STATES',512,229);textures.decal=makeTexture(gl,decal,false);
+ const seat=makeCanvas(256,256),sc=seat.getContext('2d');sc.fillStyle='#172c3f';sc.fillRect(0,0,256,256);for(let i=-256;i<=512;i+=12){sc.strokeStyle='#7793a69c';sc.lineWidth=.85;sc.beginPath();sc.moveTo(i,0);sc.lineTo(i+256,256);sc.stroke();sc.beginPath();sc.moveTo(i,0);sc.lineTo(i-256,256);sc.stroke()}sc.strokeStyle='#9b9e8e';sc.lineWidth=3;sc.strokeRect(4,4,248,248);textures.seat=makeTexture(gl,seat,false);
+ const displays=makeCanvas(972,480),cx=displays.getContext('2d');textures.display=makeTexture(gl,displays,false);
+ function drawDisplays(t,a,s,st){const heads=['PRIMARY FLIGHT','ADI / HSI','OV-105 / ENTRY','SYSTEM STATUS','NAVIGATION','LANDING GEAR'];for(let i=0;i<6;i++){const x=i%3*324,y=Math.floor(i/3)*240;cx.save();cx.translate(x,y);const grad=cx.createLinearGradient(0,0,295,205);grad.addColorStop(0,'#051c43');grad.addColorStop(1,'#064e8f');cx.fillStyle=grad;cx.fillRect(0,0,324,240);cx.strokeStyle='#388bc0';cx.beginPath();for(let j=25;j<297;j+=23){cx.moveTo(j,43);cx.lineTo(j,202)}for(let j=43;j<205;j+=18){cx.moveTo(20,j);cx.lineTo(301,j)}cx.stroke();cx.fillStyle='#b8efff';cx.font='bold 17px monospace';cx.fillText(heads[i],18,27);cx.font='14px monospace';cx.fillText(i%2?a:'ALT '+a,19,225);cx.fillText(s,179,225);
+ if(i===1){cx.strokeStyle='#9ce8ff';cx.lineWidth=3;cx.beginPath();cx.arc(159,119,63,0,6.284);cx.stroke();cx.save();cx.translate(159,119);cx.rotate(Math.sin(t*.15)*.19);cx.strokeStyle='#fff5ca';cx.beginPath();cx.moveTo(-56,0);cx.lineTo(56,0);for(let j=-3;j<=3;j++){cx.moveTo(-19,j*13);cx.lineTo(19,j*13)}cx.stroke();cx.restore();}else if(i===0||i===4){cx.strokeStyle='#b6eeff';cx.lineWidth=2;cx.beginPath();for(let j=0;j<32;j++){const h=100+Math.sin(j*.13+t*.060+i)*24+j*1.6;j?cx.lineTo(25+j*8.6,h):cx.moveTo(25,h)}cx.stroke();cx.fillStyle='#98ffd3';cx.fillText(st,23,67);}else{cx.fillStyle='#86e2ff';for(let j=0;j<6;j++){cx.fillText(i===5?['L MAIN','R MAIN','NOSE','HYD A','HYD B','BRAKE'][j]:`SYS ${i+1}.${j+1}`,22,j*21+66);cx.fillText(i===5&&j<3?(t>98?'DOWN':'UP'):['NOM','AUTO','ON'][j%3],207,j*21+66);cx.fillRect(108,j*21+57,19+(j*19+i*7)%60,4)}}cx.restore()}makeTexture(gl,displays,false,textures.display);}
+ const deck=cabin().finish(gl),ship=shuttle(), airport=airfield();for(const obj of [...Object.values(ship),...Object.values(airport)])obj.finish(gl);
+ const L=116, data=[
+ // t, y, z, lateral x, pitch, roll, illustrative altitude in km, illustrative speed in km/h
+ [0,2200,31900,0,-.29,0,9000,31900],[8,1920,27300,-280,-.26,.01,7000,31000],[17,1620,21800,-430,-.226,.022,4900,29500],[25,1370,17150,-320,-.203,.05,2780,28100],
+ [33,1130,13400,-160,-.145,.080,1370,27300],[41,940,10550,-15,-.062,.081,480,23900],[49,748,8070,120,-.032,-.054,118,17900],
+ [57,608,6530,285,-.092,-.088,70,11300],[64,525,5520,305,-.105,-.077,35,5900],[71,457,4775,246,-.119,-.052,16,2680],[78,382,4070,171,-.101,-.032,8,1130],
+ [86,248,3110,89,-.097,-.015,3.8,710],[93,135,2120,29,-.079,-.004,1.52,560],[97,76,1270,5,-.064,0,.54,465],[101,32,590,0,-.053,0,.093,390],
+ [104,8.0,86,0,.014,0,.008,352],[106,3.40,-212,0,.055,0,0,320],[109,3.20,-598,0,.021,0,0,230],[113,3.08,-874,0,.001,0,0,90],[116,3.08,-938,0,0,0,0,0]];
+ const stage=[[0,'KÖZELEDÉS A FÖLDHÖZ','ORBITAL APPROACH'],[30,'LÉGKÖRI BELÉPÉS','ENTRY'],[36,'PLAZMASZAKASZ','PLASMA'],[56,'SÜLLYEDÉS A FELHŐKÖN ÁT','DESCENT'],[73,'PARTVIDÉK','COAST'],[93,'VÉGSŐ EGYENES','FINAL'],[106,'FÖLDET ÉRÉS','TOUCHDOWN'],[116,'MEGÁLLÁS','WHEEL STOP']];
+ const sm=(t,a,b)=>{let x=Math.max(0,Math.min(1,(t-a)/(b-a)));return x*x*(3-2*x)};
+ function flight(t){let j=data.findIndex((r,i)=>i>0&&r[0]>=t)-1;if(j<0)j=0;const a=data[j],b=data[j+1],pa=data[j-1]??a,pb=data[j+2]??b,d=b[0]-a[0],x=(t-a[0])/d,x2=x*x,x3=x*x2;return a.slice(1).map((A,i)=>{i++;const B=b[i],D=(B-A)/d;if(i>=6)return A+(B-A)*x;const fix=s=>s*D<=0?0:Math.sign(D)*Math.min(Math.abs(s),2*Math.abs(D));const u=fix((B-pa[i])/(b[0]-pa[0])),v=fix((pb[i]-A)/(pb[0]-a[0]));return (2*x3-3*x2+1)*A+(x3-2*x2+x)*d*u+(-2*x3+3*x2)*B+(x3-x2)*d*v;});}
+ let secs=0,mode=0,playing=false,started=false,az=0,el=0,prev=0,telemetry=-1,xrs=null,ref,layer,xrLaunching=false,autoIntro=true,raf;
+ const captions=['Külső kamera','Pilótaülés','Pilótafülke hátulról'];function cameraMode(m){mode=(m+3)%3;az=el=0;$('view').textContent=captions[mode];}
+ function start(){started=true;playing=true;document.body.classList.remove('opening');$('intro').hidden=true;sync();}
+ function sync(){$('play').textContent=playing?'Szünet':secs===L?'Újrajátszás':'Folytatás';}
+ function toggle(){if(secs===L)secs=0;playing=!playing;sync();}
+ function seek(t){secs=Math.max(0,Math.min(L,t));if(secs===L)playing=false;telemetry=-1;sync();}
+ $('screen').onclick=start;$('play').onclick=toggle;$('view').onclick=()=>cameraMode(mode+1);$('restart').onclick=()=>{seek(0);playing=true;sync()};$('seek').oninput=e=>seek(+e.target.value);document.querySelectorAll('[data-t]').forEach(x=>x.onclick=()=>seek(+x.dataset.t));
+ window.addEventListener('keydown',e=>{if(!started||e.repeat)return;if(e.code==='KeyV')cameraMode(mode+1);if(e.code==='KeyR')$('restart').click();if(e.code==='Space'&&!['BUTTON','INPUT'].includes(e.target.tagName)){e.preventDefault();toggle()}});
+ let drag=null;canvas.onpointerdown=e=>{drag=[e.pointerId,e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)};canvas.onpointermove=e=>{if(!drag||drag[0]!==e.pointerId)return;az-=(e.clientX-drag[1])*.0047;el=Math.max(-1.36,Math.min(1.34,el-(e.clientY-drag[2])*.0047));drag=[e.pointerId,e.clientX,e.clientY]};canvas.onlostpointercapture=canvas.onpointercancel=()=>drag=null;
+ let ac,amp,filter,audio=false;
+ $('audio').onclick=$('audioStart').onclick=async()=>{try{if(!ac){ac=new AudioContext();const bf=ac.createBuffer(1,ac.sampleRate*3,ac.sampleRate),d=bf.getChannelData(0);let q=0;for(let i=0;i<d.length;i++){q=.965*q+(Math.random()-.5)*.084;d[i]=q*2.7;}const src=ac.createBufferSource();src.buffer=bf;src.loop=true;filter=ac.createBiquadFilter();filter.type='lowpass';amp=ac.createGain();amp.gain.value=0;src.connect(filter).connect(amp).connect(ac.destination);src.start();}await ac.resume();audio=!audio;for(const id of ['audio','audioStart']){$(id).textContent=audio?'Hang: be':'Hang: ki';$(id).setAttribute('aria-pressed',String(audio))}}catch(e){$('status').textContent='Hang nem érhető el.'}};
+ const one=identity(), nf=new Intl.NumberFormat('hu-HU',{maximumFractionDigits:0}),df=new Intl.NumberFormat('hu-HU',{maximumFractionDigits:1});
+ const mat=(u,x)=>gl.uniformMatrix4fv(u,false,x),f=(u,x)=>gl.uniform1f(u,x),bind=(i,t)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t)};
+ function render(proj,cam,vpRect,S){const eye=cam.slice(12,15), VP=mm(proj,inverse(cam));gl.viewport(...vpRect);
+  gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.useProgram(bg.p);gl.bindVertexArray(empty);const u=bg.u;
+  gl.uniform4f(u.proj,proj[0],proj[5],proj[8],proj[9]);gl.uniformMatrix3fv(u.orientation,false,[...cam.slice(0,3),...cam.slice(4,7),...cam.slice(8,11)]);gl.uniform3fv(u.eye,eye);f(u.seconds,secs);f(u.day,S.day);f(u.veil,S.veil);f(u.gain,S.energy);f(u.bridge,S.bridge);
+  ['earth','cloud','weather'].forEach((m,i)=>{gl.uniform1i(u[m],i);bind(i,textures[m==='cloud'?'clouds':m]);});gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.enable(gl.DEPTH_TEST);gl.useProgram(mx.p);const v=mx.u;mat(v.vp,VP);gl.uniform3fv(v.camera,eye);f(v.energy,S.energy);f(v.seconds,secs);gl.uniform1i(v.tex,0);
+  const draw=(obj,model,isCabin=0)=>{mat(v.m,model);f(v.cabin,isCabin);for(const [m,vao,count] of obj.ready){f(v.mode,matModes[m]??0);bind(0,textures[m]??textures.plain);gl.bindVertexArray(vao);gl.drawArrays(gl.TRIANGLES,0,count)}};
+  if(secs>=72)draw(airport.g,one);if(mode===0){draw(ship.g,S.hull);if(secs>98){const M=S.hull.slice(),a=Math.max(.08,sm(secs,98,101.4));for(let i=4;i<7;i++)M[i]*=a;draw(ship.gear,M);}}else draw(deck,S.deck,1);
+  gl.enable(gl.BLEND);gl.depthMask(false);if(mode===0&&secs>103){gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);draw(airport.shadow,at(one,[S.pos[0],0,S.pos[2]]));}
+  if(S.energy>.005){gl.blendFunc(gl.SRC_ALPHA,gl.ONE);draw(mode===0?ship.plasma:ship.wind,mode===0?S.hull:S.deck,mode!==0?1:0)}gl.depthMask(true);gl.disable(gl.BLEND);gl.bindVertexArray(null);
+ }
+ function calc(now){const dt=Math.min(.09,Math.max(0,(now-(prev||now))*.001));prev=now;if(playing){secs=Math.min(L,secs+dt);if(secs===L){playing=false;sync()}}const [y,z,x,pitch,roll,alt,v]=flight(secs),pos=[x,y,z];const hull=at(mm(axisZ(roll),axisX(pitch)),pos);const deck=at(mm(axisZ(roll*.62),axisX(pitch*.92)),[x,y+1.14,z-10.3]);let cam;
+  if(mode===0){const cp=add(pos,[28.4,18.3,36.3]);cam=look(cp,add(pos,[0.8,-14*(1-sm(secs,35,58))+1.2,-22]));}
+  else{const eye=mode===1?[-.969,1.702,.42]:[0,1.91,2.73];cam=mm(deck,at(axisX(mode===1?-.019:-.081),eye));}
+  if(!xrs)cam=mm(cam,mm(axisY(az),axisX(el)));
+  const energy=sm(secs,32,43)*(1-sm(secs,52,64)),day=sm(secs,43,71),bridge=sm(secs,59,72),veil=sm(secs,58,65)*(1-sm(secs,67,75));
+  if(ac){amp.gain.setTargetAtTime(audio&&playing?.025+.125*energy+.058*bridge:0,ac.currentTime,.13);filter.frequency.setTargetAtTime(165+energy*650+bridge*340,ac.currentTime,.15)}
+  const stamp=Math.floor(secs*5);if(telemetry!==stamp){telemetry=stamp;const [,p,en]=stage.findLast(row=>secs>=row[0]);const a=alt>=1?df.format(alt)+' km':nf.format(alt*1000)+' m',s=nf.format(v)+' km/h';if($('phase').textContent!==p)$('phase').textContent=p;$('alt').textContent=a;$('speed').textContent=s;$('time').textContent=`${String(Math.floor(secs/60)).padStart(2,'0')}:${String(Math.floor(secs%60)).padStart(2,'0')}`;$('seek').value=secs;drawDisplays(secs,a,s,en);}
+  return {hull,deck,cam,pos,energy,day,bridge,veil};
+ }
+ function paint(now){if(xrs)return;const d=Math.min(devicePixelRatio||1,1.35),w=Math.max(1,Math.floor(canvas.clientWidth*d)),h=Math.max(1,Math.floor(canvas.clientHeight*d));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.clear(gl.DEPTH_BUFFER_BIT);const S=calc(now);render(perspective(1.21,w/h),S.cam,[0,0,w,h],S);raf=requestAnimationFrame(paint);}
+ function xrPaint(now,frame){if(!xrs)return;xrs.requestAnimationFrame(xrPaint);const pose=frame.getViewerPose(ref);if(!pose)return;gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer);gl.disable(gl.SCISSOR_TEST);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);const S=calc(now);for(const view of pose.views){const {x,y,width,height}=layer.getViewport(view);render(Array.from(view.projectionMatrix),mm(S.cam,Array.from(view.transform.matrix)),[x,y,width,height],S)}}
+ async function openXR(){if(xrs||xrLaunching)return;xrLaunching=true;let session;try{session=await navigator.xr.requestSession('immersive-vr');if(gl.makeXRCompatible)await gl.makeXRCompatible();ref=await session.requestReferenceSpace('local');layer=new XRWebGLLayer(session,gl,{alpha:false,antialias:true,framebufferScaleFactor:.87});session.updateRenderState({baseLayer:layer,depthNear:.065,depthFar:44000});xrs=session;cancelAnimationFrame(raf);autoIntro=!started;az=el=0;prev=0;start();document.body.classList.add('immersive');session.addEventListener('select',()=>cameraMode(mode+1));session.addEventListener('squeeze',toggle);session.addEventListener('end',()=>{xrs=null;playing=false;prev=0;document.body.classList.remove('immersive');if(autoIntro){$('intro').hidden=false;document.body.classList.add('opening')}sync();raf=requestAnimationFrame(paint)},{once:true});session.requestAnimationFrame(xrPaint);}catch(e){if(session&&!xrs)await session.end().catch(()=>{});$('intro').hidden=false;$('status').textContent='Nem indult a VR: '+e.message;}finally{xrLaunching=false}}
+ $('vr').onclick=$('vrDock').onclick=openXR;
+ $('screen').disabled=false;cameraMode(0);$('status').textContent=isSecureContext?'A képernyős mód elérhető. A VR-hoz kompatibilis headset szükséges.':'A VR módhoz HTTPS szükséges; a képernyős mód elérhető.';
+ if(isSecureContext&&navigator.xr)navigator.xr.isSessionSupported('immersive-vr').then(ok=>{if(ok){$('vr').disabled=false;$('vrDock').hidden=false;$('status').textContent='A VR mód elérhető. Indítsd el a headsetben.';}}).catch(()=>{});
+ raf=requestAnimationFrame(paint);
 }
-renderer.setAnimationLoop(frame);$('start').disabled=false;vrProbe();
+main().catch(e=>{console.error(e);$('status').textContent='A jelenet nem indult el: '+e.message+' Nyisd meg a közzétett weboldalon, ne közvetlenül a ZIP-ből.'});
